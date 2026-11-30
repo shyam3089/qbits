@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - Unreleased
+
+- Add Stage 7A standards-based HTML5/custom elements, reactive attributes and form
+  properties, safe inline SVG namespaces, and build-time external `.html` templates.
+- Add Stage 7B reactive and advanced forms with field/form metadata, bounded built-in
+  and async validation, nested records and stable arrays, accessible errors, typed
+  submission, safe 422 mapping, reset, cancellation, and dynamic cleanup.
+- Add Stage 7C advanced SPA routing with nested layouts, typed path/query values,
+  compiler-checked navigation, history and link interception, scroll/focus handling,
+  synchronous and asynchronous guards, redirects, lazy routes, and loading/error UI.
+- Remediate QB-SEC-2026-001: server-controlled HTTP reason phrases and untrusted
+  interceptor diagnostics no longer reach form-visible failures or rendered DOM.
+  Trusted `HttpError` response details and validated 422 field messages remain available.
+- Preserve existing public compiler/runtime/Vite APIs, component identity, and prior
+  `.qb` syntax. New syntax is additive except that legacy `:name` route parameters are
+  rejected in favor of `<name>` or `<name:number>`.
+- Canonicalize Windows cold-install fixture paths before starting Vite, preventing DOS
+  8.3 aliases from being rejected by Vite's filesystem allow-list on first render.
 
 ## 1.1.0 - 2026-11-16
 

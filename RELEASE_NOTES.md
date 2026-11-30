@@ -1,23 +1,44 @@
-# Qbits 1.1.0 release
+# Qbits 1.2.0 release
 
-This minor release adds the approved typed HTTP surface through Stage 4E: clients,
-queries, actions, file uploads and downloads, WebSockets, SSE, and root-scoped
-services. It also adds opt-in browser highlighting through `qbits/highlight` and
-the built-in TextMate grammar, language configuration, and light/dark CSS themes.
+Qbits 1.2.0 adds the Stage 7 application surface while retaining the public compiler,
+runtime and Vite APIs and existing component identity. Stage 7A adds standards-based
+HTML/custom elements, safe HTML/SVG attributes and namespaces, native control-property
+bindings, and external `.html` templates compiled at build time. External templates use
+the bounded Qbits expression/statement grammar through `qb-*` directives; strings remain
+text and executable markup, unsafe URL schemes, inline handlers and HTML injection remain
+forbidden.
 
-Configured HTTP auth providers and interceptors are now copied into a frozen
-null-prototype registry. This prevents inherited names such as `constructor` from
-being mistaken for explicitly configured host capabilities. The fix and the wider
-HTTP surface are security-sensitive and require independent human review before
-publication; automated tests are release evidence, not approval or certification.
+Stage 7B adds reactive forms over component state: built-in and asynchronous validation,
+nested records and stable arrays, accessible field errors, typed submit actions, bounded
+422 field mapping, duplicate-submit prevention, reset/cancellation, and dynamic cleanup.
+Stage 7C adds nested SPA routes and layouts, typed path and query values, checked multiline
+navigation, native-link interception, history/scroll/focus handling, sync/async guards,
+bounded redirects, lazy route chunks, and accessible loading/error states.
 
-Existing public compiler, runtime and Vite APIs, approved `.qb` syntax, component
-identity, documentation, and highlighting assets remain available. The matching
-`create-qb@1.1.0` candidate is required because the scaffolder pins generated apps
-to its own framework version; neither package is published by this preparation.
+QB-SEC-2026-001 is remediated. Server-controlled HTTP reason phrases and untrusted
+interceptor diagnostics are sanitized before they reach form/action metadata or the DOM.
+Trusted host code can still inspect `HttpError.response`, and validated 422 field messages
+remain visible. Automated framework and external Firefox security tests are release
+evidence, not security certification. The owner waived the otherwise-required independent
+human review for this release; that waiver is not a review, audit, or certification.
+
+Compatibility is maintained for existing supported `.qb` syntax and package entry points.
+New syntax includes `template`, HTML/SVG elements and attributes, `form`/`field`, `qb-*`
+template directives, nested routes, `<name>`/`<name:number>` parameters, route guards,
+lazy/loading/error blocks, and multiline navigation. Legacy `:name` route patterns are
+rejected and must migrate to `<name>`. Generated compiler/runtime versions must match.
+
+Known limitations remain: Node.js 22+, ES modules and Vite `^6.4.5` are required; Firefox
+is the release-gated browser; SSR, nested router instances, route prefetching and
+state-preserving HMR are unsupported; deep links need an application-shell fallback;
+client guards are not authorization boundaries; synchronous transactions do not cover
+network, timers, promises, or trusted-host side effects. External templates must be
+relative `.html` files inside the project root and cannot be mixed with inline view roots.
+The matching `create-qb@1.2.0` package is required because generated apps pin Qbits to the
+scaffolder version.
 
 <!-- qbits-release:start -->
-Version: `1.1.0`; tag: `v1.1.0`; date: 2026-11-17.
+Version: `1.2.0`; tag: `v1.2.0`; release date: pending.
 <!-- qbits-release:end -->
 
 ## Previous stable release
@@ -58,7 +79,7 @@ Firefox is release-gated; other browser compatibility is not claimed by this pre
 Transactions remain synchronous, development uses full reload, and SSR, routing guards,
 nested routes and the other features in [limitations.md](docs/limitations.md) remain unsupported.
 
-After both 1.1.0 packages are published, the default npm flow is:
+After both 1.2.0 packages are published, the default npm flow is:
 
 ```sh
 npm create qb myapp

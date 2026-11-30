@@ -2,13 +2,14 @@
 // npm CLI and QBITS_INSTALL_TMP to a directory outside any ancestor npm project.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,readdir} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,readdir,realpath} from 'node:fs/promises';
 import {resolve,join,dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync,spawn} from 'node:child_process';
 import {firefox} from 'playwright';
 
 test('packed direct installation scaffolds safely and starts Hello World', {timeout:180000}, async()=>{
+  const started=Date.now(),elapsed=()=>`${Date.now()-started}ms`;
   const cli=process.env.QBITS_INSTALL_NPM_CLI;
   assert.ok(cli,'Set QBITS_INSTALL_NPM_CLI to the npm CLI under test');
   const base=resolve(process.env.QBITS_INSTALL_TMP??tmpdir());
@@ -16,7 +17,9 @@ test('packed direct installation scaffolds safely and starts Hello World', {time
     assert.ok(!(await readdir(path)).includes('package.json'),`Ancestor npm project at ${path}; choose another test directory`);
     if(dirname(path)===path)break;
   }
-  const root=await mkdtemp(join(base,'qbits-install-'));
+  // Vite compares canonical request paths with server.fs.allow. Resolve Windows
+  // DOS 8.3 aliases before creating the app so both sides use the same path.
+  const root=await realpath(await mkdtemp(join(base,'qbits-install-')));
   console.log(`Installation fixtures: ${root}`);
   function npm(cwd,args,npmCli=cli){
     const result=spawnSync(process.execPath,[npmCli,...args],{cwd,encoding:'utf8',timeout:60000,windowsHide:true});
@@ -25,24 +28,36 @@ test('packed direct installation scaffolds safely and starts Hello World', {time
     return result.stdout;
   }
   const pack=JSON.parse(npm(resolve('.'),['pack','--ignore-scripts','--json','--pack-destination',root]))[0];
+  console.log(`[${elapsed()}] Packed ${pack.filename}`);
   for(const name of ['tooling/install.mjs','tooling/project.mjs','identity.json','dist/lib/runtime/index.js'])assert.ok(pack.files.some(file=>file.path===name),name);
   const tar=join(root,pack.filename),args=['install',tar,'--offline','--no-audit','--no-fund'];
   const fresh=join(root,'fresh');await mkdir(fresh);npm(fresh,args);
+  console.log(`[${elapsed()}] Installed packed Qbits into the fresh application`);
   for(const name of ['src/App.qb','src/main.ts','vite.config.ts','index.html'])assert.ok((await readFile(join(fresh,name),'utf8')).length,name);
   assert.match(await readFile(join(fresh,'src/App.qb'),'utf8'),/Hello World/);
   const manifest=JSON.parse(await readFile(join(fresh,'package.json'),'utf8'));
   assert.match(manifest.scripts.dev,/vite/);
   const app=await readFile(join(fresh,'src/App.qb'),'utf8');npm(fresh,args);
+  console.log(`[${elapsed()}] Verified repeat installation preserves the application`);
   assert.equal(await readFile(join(fresh,'src/App.qb'),'utf8'),app);
   const server=spawn(process.execPath,[cli,'run','dev','--','--port','5198','--strictPort'],{cwd:fresh,windowsHide:true,stdio:['ignore','pipe','pipe']});
   let output='';server.stdout.on('data',data=>output+=data);server.stderr.on('data',data=>output+=data);
-  let browser;
+  let browser,page;const browserLog=[];
   try{
     for(let attempt=0;attempt<100&&!output.includes('http://127.0.0.1:5198');attempt++)await new Promise(done=>setTimeout(done,100));
     assert.match(output,/http:\/\/127\.0\.0\.1:5198/,output);
-    browser=await firefox.launch({headless:true});const page=await browser.newPage();
+    console.log(`[${elapsed()}] Vite reported ready`);
+    browser=await firefox.launch({headless:true});page=await browser.newPage();
+    page.on('console',message=>browserLog.push(`console ${message.type()}: ${message.text()}`));
+    page.on('pageerror',error=>browserLog.push(`pageerror: ${error.message}`));
+    page.on('requestfailed',request=>browserLog.push(`requestfailed: ${request.url()} ${request.failure()?.errorText??''}`));
     await page.goto('http://127.0.0.1:5198');
+    console.log(`[${elapsed()}] Firefox loaded the application document`);
     await page.locator('#app h1').waitFor();assert.equal(await page.locator('#app h1').textContent(),'Hello World');
+    console.log(`[${elapsed()}] Firefox rendered Hello World`);
+  }catch(error){
+    console.error(`Cold-install diagnostics at ${elapsed()}:\n${browserLog.join('\n')||'(no browser diagnostics)'}\nVite output:\n${output}`);
+    throw error;
   }finally{
     await browser?.close();
     if(process.platform==='win32')spawnSync('taskkill',['/PID',String(server.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});else server.kill();

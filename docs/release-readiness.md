@@ -1,132 +1,77 @@
-# Qbits 1.1.0 release readiness
+# Qbits 1.2.0 release readiness
 
 <!-- qbits-release:start -->
-Version: `1.1.0`; tag: `v1.1.0`; date: 2026-11-17.
+Version: `1.2.0`; tag: `v1.2.0`; release date: pending.
 <!-- qbits-release:end -->
 
-Release decisions use validation evidence produced locally on the exact candidate commit.
-GitHub CI is supplementary and is not a release requirement. This checklist does not
-authorize publishing, tagging, publishing-workflow activation, or deployment.
+Release decisions use evidence produced locally from the exact source and packed
+artifacts. This checklist does not authorize commits, tags, pushes, publication, CI,
+or deployment.
 
-## Current revalidation - 2026-11-16
+## Candidate scope
 
-- The public npm registry already contains `qbits@1.0.1` and `create-qb@1.0.1`.
-  The local candidates are `qbits@1.1.0` and the matching `create-qb@1.1.0`; neither
-  version has been published, tagged, committed, pushed, or deployed.
-- Build, sync, docs, 119 full tests, rename, npm/pnpm external tarball tests,
-  Firefox development/production checks, direct empty-directory installation with
-  scripts permitted, package inspection, and `npm audit` all pass locally.
-- The `qbits-1.1.0.tgz` SHA-256 is
-  `c76ab0511a394b5aa75f95885436ca13cffe536c0cd189cdbea6b5b1634f9cd2`;
-  the `create-qb-1.1.0.tgz` SHA-256 is
-  `720655ec57dc231541f1c503c5d4052e90f0145b086ea5ecf03fc79db1c3bb19`.
-- The HTTP auth/interceptor null-prototype registry fix and the wider approved HTTP
-  surface are security-sensitive. Independent human review and explicit release
-  approval remain mandatory before merge, tag, or publication.
-- The current machine is not authenticated to npm (`npm whoami` returns `ENEEDAUTH`), so
-  publish access, 2FA state and ownership authority remain unverified.
-- This preparation changes local candidate versions and documentation only. It does
-  not authorize publication. The older infrastructure notes below are retained as
-  dated historical evidence rather than current registry status.
+- Stage 7A standards-based HTML/SVG and build-time external HTML templates.
+- Stage 7B reactive/advanced forms, including async validation and typed submission.
+- Stage 7C nested SPA routing, guards, redirects, lazy routes, and navigation UI.
+- QB-SEC-2026-001 remediation for form-visible HTTP reason-phrase/interceptor disclosure.
+- Existing public package entry points, component identity, and supported syntax remain
+  compatible. Legacy `:name` routes migrate to `<name>` or `<name:number>`.
 
-## Previous preparation - 1.0.0 preparation, 2026-11-08
+See [release notes](../RELEASE_NOTES.md), [syntax](syntax.md), [security](security.md),
+and [limitations](limitations.md) for detailed behavior and migration boundaries.
 
-- Promote the verified `0.1.0-beta.2` baseline at `85afa955` to `qbits` and
-  `create-qb` version `1.0.0`, with no new features or dependency changes.
-- Freeze the supported public APIs in [api.md](api.md) under Semantic Versioning;
-  keep its experimental interfaces and compatibility limitations explicit.
-- Verify `npm create qb myapp` defaults locally using the installed candidate and
-  matching framework version. Actual registry availability requires publication.
-- Rerun build, full tests, sync, docs, npm audit, external npm/pnpm installation and
-  Firefox production checks. Inspect intended archive contents and record checksums.
-- Preserve signed beta tags, Apache-2.0 notices and existing npm submissions. No new
-  tags, npm staging, approvals, publication, Actions or visibility changes are authorized.
+## Required preparation gate
 
-## Phase 3F.4.5 - beta.2 preparation, 2026-11-08
+- [ ] Start from a clean `main` worktree at the approved source revision.
+- [ ] Confirm `qbits` and `create-qb` both prepare as 1.2.0 and `v1.2.0` does not exist.
+- [ ] Confirm npm authentication and publish permission for both packages.
+- [ ] Confirm SSH signing configuration and the signing key before any tag operation.
+- [ ] Run sync, build, docs, package-content and source/artifact-identity checks.
+- [ ] Run the packed direct-install workflow and unchanged Firefox first-render assertion.
+- [ ] Run relevant framework regressions and the external security lab against the exact
+  candidate tarball; record any skips and limitations.
+- [ ] Record source revision, source state, package manifests, archive SHA-256 values,
+  installed runtime SHA-256, and the security-lab report in one candidate manifest.
+- [ ] Require every preflight/gate result to pass before publication can be enabled.
 
-- Candidate: `qbits` and `create-qb` version `0.1.0-beta.2`, based on the verified
-  remediation commit `ec1f3c5` from clean `main`.
-- Retain the frozen beta API, syntax, default limits and Apache-2.0 notices.
-- Include the disposed staged-list, computed-list mutation and work-accounting fixes;
-  see [CHANGELOG](../CHANGELOG.md) and [release notes](../RELEASE_NOTES.md).
-- Rerun build, full tests, sync, docs, npm audit, external npm/pnpm tarball and Firefox
-  checks locally; inspect both archives and record their SHA-256 checksums.
-- Existing beta.1 tags and npm staged submissions remain untouched. No new tag,
-  npm staging, approval, publication or GitHub Actions change is part of preparation.
+## Security review status
 
-The beta validation records are historical evidence, not a substitute for
-the 1.0.0 local gate or the outstanding human and publication prerequisites.
+QB-SEC-2026-001 preserves trusted `HttpError` details while preventing server reason
+phrases and untrusted interceptor diagnostics from reaching form-visible errors or DOM.
+Automated Firefox and security-lab checks are regression evidence only. The owner waived
+the project's independent-human-review requirement for this release. The waiver does not
+constitute independent review, an audit, or security certification, and should remain
+visible in release approval records.
 
-## Phase 3F.2 - candidate verification (beta.1 evidence)
+## Publication safety decision pending
 
-- [x] Rebuild from a clean `npm ci` checkout on Node.js 22.
-- [x] Run sync, build, docs, full Firefox tests, rename, and external npm/pnpm checks.
-- [x] Verify both tarball manifests and installed entry points from packed artifacts.
-- [x] Resolve every skipped package-manager check or record it as a blocker.
+The historical script pushed `main` and `v1.2.0` before publishing two mutable package
+directories. A failure could leave a pushed release with neither package, or publish only
+`qbits` while `create-qb` failed. Re-running could also repack bytes different from those
+tested during preparation.
 
-## Phase 3F.3 - independent review
+Preparation is therefore isolated and non-publishing. The live publication path remains
+disabled pending explicit approval to publish the two exact verified tarballs recorded in
+the candidate manifest. After approval, the one-click release entry point should recheck
+clean source identity, tag absence, npm authorization/permissions and signing, verify both
+tarball hashes, publish in the approved order, verify registry bytes/metadata after each
+step, and only then push/create release references according to the approved rollback plan.
+No automatic rollback can make an npm version reusable after publication.
 
-- [ ] Obtain independent human review of security-sensitive compiler/runtime behavior.
-- [ ] Review dependency licenses, lockfile changes, secrets scan, and public tarball contents.
-- [ ] Confirm repository, npm ownership, package-name control, and provenance prerequisites.
-- [x] Reconcile all findings into the changelog and beta release notes.
+## Current machine blockers (2026-11-30)
 
-### CI and npm infrastructure status - 2026-11-07
+- npm authentication is absent (`npm whoami` returns `ENEEDAUTH`), so current ownership,
+  2FA and publish permission for both package names are unverified.
+- SSH signing is not configured in the local Git configuration.
+- Package versions remain 1.1.0 in the active worktree by design; preparation changes
+  versions only inside its isolated candidate worktree.
+- Publication sequencing and exact-tarball publication require owner approval before the
+  live path is changed or enabled.
 
-- `.github/workflows/ci.yml` runs supplementary push/pull-request checks for Node.js 22
-  on Linux, Windows and macOS; Node.js 24 and 26 on Linux; and the full Node.js 22
-  Firefox, audit, rename, npm, pnpm and tarball integration gate on Linux. GitHub CI
-  availability or results are not release evidence and do not replace the local gate.
-- `.github/workflows/publish.yml` has no trigger and its staging job is also guarded
-  by `if: false`. It grants `id-token: write` only to that job, uses no npm token,
-  validates the exact package versions/tag, and prepares `npm stage publish` so a
-  maintainer must review and approve each package with 2FA before it becomes public.
-- All referenced GitHub actions use reviewed full commit SHAs. Checkout persistence
-  is disabled, workflow permissions default to read-only contents, dependency installs
-  suppress lifecycle scripts, and the isolated pnpm verification CLI is version-pinned.
-- At that time, public registry lookups returned `E404` for both `qbits` and `create-qb`. This meant
-  no public package currently occupies either exact name, but it does not reserve the
-  names or prove that any account can publish them. The audit machine is not logged in
-  to npm, so authenticated ownership was not verified.
+## Post-publication verification (not authorized by preparation)
 
-Local validation policy:
-
-1. Run every required build, test, audit, documentation, Firefox, npm/pnpm and tarball
-   check locally on the exact candidate commit and retain the command results.
-2. Treat GitHub CI as supplementary feedback only. Investigate failures locally, but
-   do not make GitHub runner availability or status a release prerequisite.
-3. Keep CI read-only and SHA-pinned; CI activation or configuration changes remain
-   separate repository-administration decisions and do not authorize a release.
-
-Owner actions required before any npm staging or publication:
-
-1. Sign in to the intended npm owner account with 2FA, repeat the registry checks, and
-   confirm authenticated publish access for both exact names. An unauthenticated `E404`
-   is not ownership evidence. If npm requires package creation before trusted-publisher
-   setup, stop and obtain separate authorization before creating either staged placeholder.
-2. Create a protected GitHub environment named `npm-publish` with required human
-   reviewers and no long-lived npm credential secrets.
-3. For both packages, configure npm trusted publishing for GitHub user `shyam3089`,
-   repository `qubits`, workflow filename `publish.yml`, environment `npm-publish`,
-   and stage-publish-only permission. Complete the first trusted publish within npm's
-   two-day validation window.
-4. Obtain separate written approval for the exact `v1.1.0` commit, signed tag,
-   GitHub release, publishing-workflow activation and npm staging. Only then replace
-   `on: []` with the approved release trigger and remove the publish job's `if: false` guard.
-5. Review both staged tarballs and provenance records, then separately approve or reject
-   each stage with npm 2FA. Approval makes the package public and is not authorized by
-   this checklist.
-
-## Phase 3F.4 - release approval
-
-- [ ] Approve the frozen API, experimental labels, limitations, and migration policy.
-- [ ] Review and approve the recorded local validation evidence; GitHub CI is supplementary.
-- [x] Confirm `v1.1.0` is the exact version in both packages and generated docs.
-- [ ] Record explicit human authorization for tag and publication steps.
-
-## Phase 3F.5 - publish and verify
-
-- [ ] Tag and publish only after explicit authorization, with npm provenance enabled.
-- [ ] Verify registry metadata, signatures/provenance, tarball contents, and install commands.
-- [ ] Create a fresh app from the registry and run check, production build, and Firefox smoke tests.
-- [ ] Publish release notes and record rollback/deprecation instructions for discovered defects.
+- Verify registry versions, dist-tags, manifests, tarball hashes and provenance/signatures.
+- Run the documented clean registry workflow: `mkdir myapp`, `cd myapp`,
+  `npm install qbits`, `npm run dev`, then the Firefox first-render assertion.
+- Verify `npm create qb myapp` resolves matching `create-qb@1.2.0` and `qbits@1.2.0`.
+- Publish the release notes and retain the candidate manifest/security evidence.
