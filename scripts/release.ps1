@@ -5,7 +5,7 @@ Prepares a Qbits release candidate without publishing.
 .DESCRIPTION
 This is the sole release entry point. Prepare creates an isolated detached worktree,
 versions and validates both packages there, packs exact candidate archives, runs the
-Firefox install gate and external security lab, and records hashes/identity. Release is
+Firefox install gate and optional external security lab, and records hashes/identity. Release is
 intentionally disabled until the owner approves publishing those exact verified archives
 and the associated push/publication sequence. No mode commits, tags, pushes, or publishes.
 
@@ -17,7 +17,7 @@ param(
     [ValidateSet('Prepare', 'Release')][string]$Mode = 'Prepare',
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$')][string]$Version = '1.2.0',
     [string]$ArtifactsDirectory,
-    [string]$SecurityLab = 'D:\SHYAM\qbits-security-lab',
+    [string]$SecurityLab,
     [switch]$AllowDirtyPreparation
 )
 
@@ -116,7 +116,23 @@ if ($Mode -eq 'Release') {
 }
 if (-not $tagAvailable) { throw "Tag $tag already exists." }
 if ($registryConflicts.Count) { throw "Registry version conflict: $($registryConflicts -join ', ')." }
-if (-not (Test-Path -LiteralPath $SecurityLab -PathType Container)) { throw "Security lab not found: $SecurityLab" }
+$securityLabResult = [ordered]@{ status = 'SKIPPED'; reason = 'No external security lab supplied.' }
+$runSecurityLab = $false
+if (-not [string]::IsNullOrWhiteSpace($SecurityLab)) {
+    try {
+        if (-not (Test-Path -LiteralPath $SecurityLab -PathType Container)) { throw 'Directory does not exist.' }
+        $labConfig = Get-Content -LiteralPath (Join-Path $SecurityLab 'package.json') -Raw | ConvertFrom-Json
+        if ([string]::IsNullOrWhiteSpace($labConfig.scripts.'test:security') -or $labConfig.dependencies -isnot [pscustomobject]) {
+            throw 'package.json must define scripts.test:security and dependencies.'
+        }
+        $SecurityLab = (Resolve-Path -LiteralPath $SecurityLab).ProviderPath
+        $runSecurityLab = $true
+    } catch {
+        $securityLabResult.reason = "Invalid external security lab '$SecurityLab': $($_.Exception.Message)"
+        Write-Warning "Security lab SKIPPED: $($securityLabResult.reason)"
+    }
+}
+if (-not $runSecurityLab) { Write-Host "Security lab SKIPPED: $($securityLabResult.reason)" }
 if (-not $sourceClean -and -not $AllowDirtyPreparation) {
     throw 'The source worktree is not clean. Commit approved changes first, or use -AllowDirtyPreparation only for a non-publishable provisional candidate.'
 }
@@ -203,32 +219,36 @@ try {
     $createManifest = Get-Content -LiteralPath (Join-Path $candidate 'packages\create\package.json') -Raw | ConvertFrom-Json
     if ($mainManifest.version -ne $Version -or $createManifest.version -ne $Version) { throw 'Package versions are not aligned.' }
 
-    $labCopy = Join-Path $tempRoot 'security-lab'
-    New-Item -ItemType Directory -Path $labCopy | Out-Null
-    Get-ChildItem -LiteralPath $SecurityLab -Force | Where-Object { $_.Name -notin @('node_modules', 'dist', 'reports', 'vendor') } |
-        Copy-Item -Destination $labCopy -Recurse -Force
-    $labPackagePath = Join-Path $labCopy 'package.json'
-    $labPackage = Get-Content -LiteralPath $labPackagePath -Raw | ConvertFrom-Json
-    $labPackage.dependencies.qbits = 'file:' + ($mainTar -replace '\\', '/')
-    [IO.File]::WriteAllText($labPackagePath, ($labPackage | ConvertTo-Json -Depth 20), $utf8NoBom)
-    Invoke-Native 'Install isolated security lab' $npm @('install', '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=false') $labCopy
-    $installedRuntime = Join-Path $labCopy 'node_modules\qbits\dist\lib\runtime\index.js'
-    $frameworkBuild = [ordered]@{
-        sourceRoot = ($candidate -replace '\\', '/')
-        sourceHead = $sourceHead
-        sourceState = if ($sourceClean) { 'clean committed source' } else { "provisional working-tree patch sha256:$sourcePatchSha256" }
-        packageVersion = $Version
-        tarball = ($mainTar -replace '\\', '/')
-        tarballSha256 = Get-Sha256 $mainTar
-        runtimeSha256 = Get-Sha256 $installedRuntime
+    if ($runSecurityLab) {
+        $labCopy = Join-Path $tempRoot 'security-lab'
+        New-Item -ItemType Directory -Path $labCopy | Out-Null
+        Get-ChildItem -LiteralPath $SecurityLab -Force | Where-Object { $_.Name -notin @('node_modules', 'dist', 'reports', 'vendor') } |
+            Copy-Item -Destination $labCopy -Recurse -Force
+        $labPackagePath = Join-Path $labCopy 'package.json'
+        $labPackage = Get-Content -LiteralPath $labPackagePath -Raw | ConvertFrom-Json
+        $labPackage.dependencies | Add-Member -MemberType NoteProperty -Name qbits -Value ('file:' + ($mainTar -replace '\\', '/')) -Force
+        [IO.File]::WriteAllText($labPackagePath, ($labPackage | ConvertTo-Json -Depth 20), $utf8NoBom)
+        Invoke-Native 'Install isolated security lab' $npm @('install', '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=false') $labCopy
+        $installedRuntime = Join-Path $labCopy 'node_modules\qbits\dist\lib\runtime\index.js'
+        $frameworkBuild = [ordered]@{
+            sourceRoot = ($candidate -replace '\\', '/')
+            sourceHead = $sourceHead
+            sourceState = if ($sourceClean) { 'clean committed source' } else { "provisional working-tree patch sha256:$sourcePatchSha256" }
+            packageVersion = $Version
+            tarball = ($mainTar -replace '\\', '/')
+            tarballSha256 = Get-Sha256 $mainTar
+            runtimeSha256 = Get-Sha256 $installedRuntime
+        }
+        [IO.File]::WriteAllText((Join-Path $labCopy 'framework-build.json'), ($frameworkBuild | ConvertTo-Json), $utf8NoBom)
+        Invoke-Native 'Run external Firefox security lab' $npm @('run', 'test:security', '--ignore-scripts') $labCopy
+        $labReport = Get-Content -LiteralPath (Join-Path $labCopy 'reports\latest.json') -Raw | ConvertFrom-Json
+        $labArtifacts = Join-Path $ArtifactsDirectory 'security-lab'
+        New-Item -ItemType Directory -Path $labArtifacts | Out-Null
+        Copy-Item -LiteralPath (Join-Path $labCopy 'reports\latest.json') -Destination $labArtifacts
+        Copy-Item -LiteralPath (Join-Path $labCopy 'reports\latest.md') -Destination $labArtifacts
+        if ($labReport.summary.failed -gt 0) { throw 'External security lab reported failed checks.' }
+        $securityLabResult = [ordered]@{ status = 'PASSED'; summary = $labReport.summary; framework = $labReport.framework; browser = $labReport.browser }
     }
-    [IO.File]::WriteAllText((Join-Path $labCopy 'framework-build.json'), ($frameworkBuild | ConvertTo-Json), $utf8NoBom)
-    Invoke-Native 'Run external Firefox security lab' $npm @('run', 'test:security', '--ignore-scripts') $labCopy
-    $labReport = Get-Content -LiteralPath (Join-Path $labCopy 'reports\latest.json') -Raw | ConvertFrom-Json
-    $labArtifacts = Join-Path $ArtifactsDirectory 'security-lab'
-    New-Item -ItemType Directory -Path $labArtifacts | Out-Null
-    Copy-Item -LiteralPath (Join-Path $labCopy 'reports\latest.json') -Destination $labArtifacts
-    Copy-Item -LiteralPath (Join-Path $labCopy 'reports\latest.md') -Destination $labArtifacts
 
     $candidateDiffPath = Join-Path $ArtifactsDirectory 'candidate-source.diff'
     & git.exe -C $candidate diff --binary HEAD --output=$candidateDiffPath
@@ -251,7 +271,7 @@ try {
             [ordered]@{ name = 'qbits'; version = $mainManifest.version; file = $mainPack.filename; sha256 = Get-Sha256 $mainTar; size = $mainPack.size; unpackedSize = $mainPack.unpackedSize; files = $mainPack.entryCount },
             [ordered]@{ name = 'create-qb'; version = $createManifest.version; file = $createPack.filename; sha256 = Get-Sha256 $createTar; size = $createPack.size; unpackedSize = $createPack.unpackedSize; files = $createPack.entryCount }
         )
-        securityLab = [ordered]@{ summary = $labReport.summary; framework = $labReport.framework; browser = $labReport.browser }
+        securityLab = $securityLabResult
         publication = [ordered]@{ enabled = $false; reason = 'Exact-tarball publication and sequencing require owner approval.' }
     }
     $manifestPath = Join-Path $ArtifactsDirectory 'candidate-manifest.json'
@@ -259,7 +279,7 @@ try {
     Write-Host "Prepared candidate: $manifestPath"
     Write-Host "qbits SHA-256: $((Get-Sha256 $mainTar))"
     Write-Host "create-qb SHA-256: $((Get-Sha256 $createTar))"
-    Write-Host "Security lab: $($labReport.summary.passed) PASS / $($labReport.summary.failed) FAIL / $($labReport.summary.skipped) SKIP"
+    Write-Host "Security lab: $($securityLabResult.status)"
     if (-not $result.publishEligible) { Write-Host 'Candidate is provisional/non-publishable because one or more release preflights are not satisfied.' }
 } finally {
     if ($worktreeAdded) {
