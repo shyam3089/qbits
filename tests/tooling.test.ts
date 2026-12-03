@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { identity } from '../tooling/config.js';
 import { mergeAgentInstructions, agentBlock, counterSource, applicationFiles } from '../tooling/project.mjs';
+import { languagePlugin } from '../tooling/vite.js';
 import { existingManager } from '../tooling/package-manager.mjs';
 const cli = resolve('dist/lib/tooling/cli.js');
 function invoke(cwd: string, args: string[]) { const result = spawnSync(process.execPath,[cli,...args],{cwd,encoding:'utf8'}); assert.ifError(result.error); return result; }
@@ -120,4 +121,32 @@ test('init uses the invoking manager only when declarations and locks are absent
     assert.equal(await existingManager(temp,{packageManager:'npm@10.9.2'},'pnpm/10.12.1'),'npm');
     await assert.rejects(existingManager(temp,{},'yarn/1.0.0'),/npm or pnpm/);
   } finally { await rm(temp,{recursive:true,force:true}); }
+});
+
+
+test('hot reload ignores unrelated fixtures but recovers watched template failures', async () => {
+  const directory=await mkdtemp(join(tmpdir(),'qbits-hmr-scope-'));
+  try {
+    const file=join(directory,'App.qb'),template=join(directory,'App.html');
+    const source='component App:\n    template "./App.html"\n';
+    await writeFile(file,source);
+    const plugin=languagePlugin({projectRoot:directory}) as any;
+    const watched:string[]=[],reloads:unknown[]=[];let invalidations=0;
+    const transformContext={addWatchFile:(path:string)=>watched.push(path),error:(error:any)=>{throw new Error(error.message);}};
+    // Missing templates must remain watched even when their parent transform fails.
+    assert.throws(()=>plugin.transform.call(transformContext,source,file),/template/i);
+    const server={moduleGraph:{invalidateAll:()=>invalidations++},ws:{send:(message:unknown)=>reloads.push(message)}};
+    for(const name of ['Unrelated.qb','Unrelated.html','Unrelated.css']) {
+      assert.equal(plugin.handleHotUpdate({file:join(directory,name),modules:[],server}),undefined);
+    }
+    assert.equal(invalidations,0);assert.deepEqual(reloads,[]);
+    assert.ok(watched.includes(template));
+    await writeFile(template,'<h1>Recovered</h1>');
+    assert.deepEqual(plugin.handleHotUpdate({file:template,modules:[],server}),[]);
+    assert.equal(invalidations,1);assert.deepEqual(reloads,[{type:'full-reload',path:'*'}]);
+    plugin.transform.call(transformContext,source,file);
+    assert.deepEqual(plugin.handleHotUpdate({file,modules:[],server}),[]);
+    assert.deepEqual(plugin.handleHotUpdate({file:join(directory,'App.css'),modules:[{}],server}),[]);
+    assert.equal(invalidations,3);
+  } finally {await rm(directory,{recursive:true,force:true});}
 });

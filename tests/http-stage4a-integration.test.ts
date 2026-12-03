@@ -126,8 +126,13 @@ component Transfers:
       return {download:download.size,determinate,indeterminate,oversized,cancelled,concurrent:concurrent.size,failure};
     },origin);
     assert.equal(transferResult.download,16);assert(transferResult.determinate.length>0&&transferResult.determinate.every(value=>value!==null&&value>=0&&value<=100));assert.equal(transferResult.determinate.at(-1),100);assert(transferResult.indeterminate.includes(null));assert.match(transferResult.oversized,/maximum of 8 bytes/);assert.equal(transferResult.cancelled,'AbortError');assert.equal(transferResult.concurrent,24);assert.equal(transferResult.failure,'HttpError:503');
-    await page.getByRole('button',{name:'Download'}).click();await page.locator('.download').filter({hasText:'true:'}).waitFor();await page.waitForTimeout(20);
-    const urls=await page.evaluate(()=>({created:(globalThis as any).__transfer.created.length,revoked:(globalThis as any).__transfer.revoked.length}));assert.equal(urls.created,urls.revoked);
+    const downloaded=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Download'}).click();
+    assert.equal((await downloaded).suggestedFilename(),'invoice.bin');
+    await page.locator('.download').filter({hasText:/^false:.*:true:$/}).waitFor();
+    // Object URLs are revoked on the next browser task after anchor.click().
+    await page.waitForFunction(()=>{const state=(globalThis as any).__transfer;return state.created.length===1&&state.revoked.length===1;});
+    const urls=await page.evaluate(()=>({created:(globalThis as any).__transfer.created.length,revoked:(globalThis as any).__transfer.revoked.length}));assert.equal(urls.created,1);assert.equal(urls.created,urls.revoked);
     await page.getByRole('button',{name:'Held'}).click();await heldRequest;await page.evaluate(()=>(globalThis as any).__transfer.dispose());releaseHeld?.();await page.waitForTimeout(50);assert.deepEqual(closed,[]);assert.equal(await page.evaluate(()=>(globalThis as any).__transfer.host.textContent),'');assert.deepEqual(pageErrors,[]);
     await page.evaluate(()=>{const state=(globalThis as any).__transfer;state.restore();Object.assign(globalThis,{FormData:state.NativeFormData});URL.createObjectURL=state.nativeCreate;URL.revokeObjectURL=state.nativeRevoke;state.nativeRevoke(state.runtimeUrl);state.nativeRevoke(state.componentUrl);});
   }finally{releaseHeld?.();await browser.close();await new Promise<void>(resolve=>server.close(()=>resolve()));}

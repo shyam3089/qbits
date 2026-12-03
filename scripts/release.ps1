@@ -186,7 +186,7 @@ try {
     Invoke-Native 'Build release candidate' $npm @('run', 'build', '--ignore-scripts') $candidate
     Invoke-Native 'Check generated metadata' $npm @('run', 'sync:check', '--ignore-scripts') $candidate
     Invoke-Native 'Check documentation' $npm @('run', 'test:docs', '--ignore-scripts') $candidate
-    Invoke-Native 'Run serialized framework regression' $npm @('test', '--', '--test-concurrency=1') $candidate
+    Invoke-Native 'Run serialized framework regression' $npm @('exec', '--', 'tsx', '--test', '--test-concurrency=1', 'tests/*.test.ts') $candidate
 
     $installTemp = Join-Path $tempRoot 'direct-install'
     New-Item -ItemType Directory -Path $installTemp | Out-Null

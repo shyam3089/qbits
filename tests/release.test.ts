@@ -128,3 +128,20 @@ test('mandatory preparation gates remain unconditional', () => {
   assert.ok(!source.includes('qbits-security-lab'));
   assert.match(source, /securityLab = \$securityLabResult/);
 });
+
+
+test('release regression forwards serialization before test files', () => {
+  const invocation=source.match(/'Run serialized framework regression' \$npm @\(([^)]+)\)/)![1];
+  const args=Array.from(invocation.matchAll(/'([^']+)'/g),match=>match[1]);
+  assert.deepEqual(args,['exec','--','tsx','--test','--test-concurrency=1','tests/*.test.ts']);
+  // Node silently drops test flags placed after file arguments from execArgv.
+  const root=mkdtempSync(join(tmpdir(),'qbits-release-argv-'));
+  try {
+    const fixture=join(root,'probe.mjs');
+    writeFileSync(fixture,'console.log(JSON.stringify(process.execArgv));');
+    const env={...process.env};delete env.NODE_TEST_CONTEXT;
+    const result=spawnSync(process.execPath,[...args.slice(3,-1),fixture],{encoding:'utf8',windowsHide:true,env});
+    assert.equal(result.status,0,result.stderr);
+    assert.ok(result.stdout.includes('["--test-concurrency=1"]'),result.stdout);
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
