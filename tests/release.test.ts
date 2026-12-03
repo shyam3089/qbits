@@ -84,6 +84,8 @@ for (const [name, setup] of [
   ['file path', "$SecurityLab = $mainTar"],
   ['malformed manifest', validLab + "Set-Content (Join-Path $SecurityLab 'package.json') '{broken'"],
   ['missing test command', validLab + `Set-Content (Join-Path $SecurityLab 'package.json') '{"dependencies":{}}'`],
+  ['non-string test command', validLab + `Set-Content (Join-Path $SecurityLab 'package.json') '{"scripts":{"test:security":123},"dependencies":{}}'`],
+  ['blank test command', validLab + `Set-Content (Join-Path $SecurityLab 'package.json') '{"scripts":{"test:security":"  "},"dependencies":{}}'`],
 ] as const) test(`invalid optional lab: ${name}`, () => {
   const r = prepare(setup);
   assert.equal(r.status, 0, r.output);

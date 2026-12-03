@@ -17,6 +17,7 @@ param(
     [ValidateSet('Prepare', 'Release')][string]$Mode = 'Prepare',
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$')][string]$Version = '1.2.0',
     [string]$ArtifactsDirectory,
+    # Optional external verification; omission never disables framework gates.
     [string]$SecurityLab,
     [switch]$AllowDirtyPreparation
 )
@@ -122,10 +123,12 @@ if (-not [string]::IsNullOrWhiteSpace($SecurityLab)) {
     try {
         if (-not (Test-Path -LiteralPath $SecurityLab -PathType Container)) { throw 'Directory does not exist.' }
         $labConfig = Get-Content -LiteralPath (Join-Path $SecurityLab 'package.json') -Raw | ConvertFrom-Json
-        if ([string]::IsNullOrWhiteSpace($labConfig.scripts.'test:security') -or $labConfig.dependencies -isnot [pscustomobject]) {
+        if ($labConfig.scripts.'test:security' -isnot [string] -or [string]::IsNullOrWhiteSpace($labConfig.scripts.'test:security') -or $labConfig.dependencies -isnot [pscustomobject]) {
             throw 'package.json must define scripts.test:security and dependencies.'
         }
-        $SecurityLab = (Resolve-Path -LiteralPath $SecurityLab).ProviderPath
+        $labPath = Resolve-Path -LiteralPath $SecurityLab
+        if ($labPath.Provider.Name -ne 'FileSystem') { throw 'Path must be a filesystem directory.' }
+        $SecurityLab = $labPath.ProviderPath
         $runSecurityLab = $true
     } catch {
         $securityLabResult.reason = "Invalid external security lab '$SecurityLab': $($_.Exception.Message)"
