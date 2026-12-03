@@ -8,7 +8,7 @@ rendering without executing source expressions. Components may optionally declar
 relative external `.html` template; build tooling compiles its HTML/SVG and the small
 `qb-*` directive set into the same runtime model as indentation syntax.
 
-The supported 1.1.0 public surface is frozen in the [API reference](docs/api.md). See the
+The supported 1.2.0 public surface is frozen in the [API reference](docs/api.md). See the
 [complete grammar](docs/syntax.md), [HTTP and service guide](docs/http-stage4e.md),
 [compilable examples](docs/examples.md), and [current limitations](docs/limitations.md).
 The client-side router and low-level
