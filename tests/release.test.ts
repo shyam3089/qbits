@@ -44,7 +44,6 @@ throw Error('Unexpected npm command; publication is forbidden in this fixture');
     const npm = join(root, 'npm.cmd');
     writeFileSync(npm, `@echo off\r\n"${process.execPath}" "${cli}" %*\r\n`);
     const functions = source.slice(source.indexOf('function Invoke-Native'), source.indexOf('function Get-Sha256'));
-    const entry = source.slice(source.indexOf('Get-NpmAuthentication -Interactive ('), source.indexOf('$signingFormat ='));
     const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
     const script = join(root, 'auth.ps1');
     writeFileSync(script, `
@@ -56,7 +55,7 @@ $registry = 'https://registry.npmjs.org/'
 $Mode = ${quote(mode)}
 ${functions}
 Write-Host "START_PID=$PID"
-${entry}
+Initialize-NpmAccess -Interactive ($Mode -eq 'Release')
 Write-Host "RESUMED_PID=$PID"
 Write-Host "AUTHENTICATED=$($npmAuth.passed)"
 `);
@@ -157,6 +156,9 @@ function Test-Native($File, $Arguments, $WorkingDirectory) {
         $name = $Arguments[2].Split('@')[0]
         if ($script:published.ContainsKey($name)) { $output = $script:published[$name] | ConvertTo-Json -Depth 20 -Compress }
         else { $passed=$false; $output='E404' }
+    } elseif ($Arguments -contains 'whoami' -or $Arguments -contains 'access') {
+        $script:events += $Arguments[1]
+        $output = if ($Arguments -contains 'whoami') { 'fixture-owner' } else { '{"qbits":"read-write","create-qb":"read-write"}' }
     } elseif ($Arguments -contains 'ls-remote') {
         if ($script:pushed) { $output = "signed-release-revision refs/heads/main" + [Environment]::NewLine + "signed-release-revision refs/tags/v1.2.0^{}" }
     } elseif ($Arguments -contains 'rev-parse') {
@@ -182,6 +184,8 @@ try { Complete-Release $result $manifestPath } catch { $firstFailed = $true }
 $intermediate = Get-Content $manifestPath -Raw | ConvertFrom-Json
 if ($scenario -in @('partial','push-failure','promotion-failure')) {
     $result = Get-Content $manifestPath -Raw | ConvertFrom-Json
+    $script:npmAccess = $null
+    $script:events += 'Resume'
     Complete-Release $result $manifestPath
 }
 $final = Get-Content $manifestPath -Raw | ConvertFrom-Json
@@ -208,6 +212,8 @@ for (const scenario of ['partial', 'push-failure', 'promotion-failure']) test(`p
   const r = publication(scenario);
   assert.equal(r.firstFailed, true);
   assert.equal(r.intermediate, 'INCOMPLETE');
+  const resumed = r.events.slice(r.events.indexOf('Resume') + 1);
+  assert.equal(resumed.includes('whoami'), scenario !== 'push-failure');
   assert.equal(r.final, 'COMPLETE');
   assert.equal(r.events.filter((event: string) => event === 'Publish qbits@1.2.0').length, 1);
   assert.equal(r.events.filter((event: string) => event === 'Publish create-qb@1.2.0').length, scenario === 'partial' ? 2 : 1);

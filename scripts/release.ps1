@@ -10,6 +10,7 @@ Release accepts previous regression/browser testing, builds and verifies both pa
 signs the release commit/tag, publishes exact archives under a staging dist-tag, then
 promotes both to latest and pushes Git atomically. Login and publication remain interactive.
 Retained archives and a candidate manifest allow the same Release command to resume.
+A resume checks public package metadata and requests npm access only before a registry write.
 
 Examples:
   .\scripts\release.ps1 -Mode Prepare -Version 1.2.0
@@ -90,6 +91,15 @@ function Get-NpmPublishAccess {
         } catch { $access.passed = $false }
     }
     return $access
+}
+
+function Initialize-NpmAccess([bool]$Interactive) {
+    if ($script:npmAccess.passed) { return }
+    Get-NpmAuthentication -Interactive $Interactive
+    $script:npmAccess = Get-NpmPublishAccess
+    if ($Interactive -and -not $script:npmAccess.passed) {
+        throw 'The authenticated npm account must have read-write publishing permission for both qbits and create-qb. Release stopped.'
+    }
 }
 
 function Get-Sha256([string]$Path) {
@@ -199,6 +209,7 @@ function Complete-Release($Result, [string]$ManifestPath) {
             $step = "Publish/verify $($package.name)"
             $published = Get-PublishedPackage $package.name
             if ($null -eq $published) {
+                Initialize-NpmAccess -Interactive $true
                 $archive = Join-Path $ArtifactsDirectory $package.file
                 # Direct, synchronous invocation preserves npm's OTP/security-key UI.
                 Invoke-Native "Publish $($package.name)@$Version" $npm @('publish', $archive, '--ignore-scripts', '--access=public', "--tag=$stagingTag", "--registry=$registry") $repo
@@ -215,6 +226,7 @@ function Complete-Release($Result, [string]$ManifestPath) {
             $published = Get-PublishedPackage $package.name
             Assert-PublishedPackage $package $published
             if ($published.'dist-tags'.latest -ne $Version) {
+                Initialize-NpmAccess -Interactive $true
                 Invoke-Native "Set $($package.name) latest" $npm @('dist-tag', 'add', "$($package.name)@$Version", 'latest', "--registry=$registry") $repo
                 $published = Get-PublishedPackage $package.name
             }
@@ -246,14 +258,31 @@ function Complete-Release($Result, [string]$ManifestPath) {
 
 $tagCheck = Test-Native git.exe @('-C', $repo, 'show-ref', '--verify', '--quiet', "refs/tags/$tag") $repo
 $tagAvailable = -not $tagCheck.passed
-Get-NpmAuthentication -Interactive ($Mode -eq 'Release')
-$npmAccess = Get-NpmPublishAccess
-if ($Mode -eq 'Release' -and -not $npmAccess.passed) {
-    throw 'The authenticated npm account must have read-write publishing permission for both qbits and create-qb. Release stopped.'
-}
 $signingFormat = (& git.exe -C $repo config --get gpg.format 2>$null)
 $signingKey = (& git.exe -C $repo config --get user.signingkey 2>$null)
 $sshSigningReady = $signingFormat -eq 'ssh' -and -not [string]::IsNullOrWhiteSpace($signingKey)
+if ($Mode -eq 'Release') {
+    if ($AllowDirtyPreparation -or -not $sourceClean) { throw 'Release requires a clean Git worktree. Commit approved source/script changes first.' }
+    if (-not $sshSigningReady) { throw 'Release requires SSH signing (gpg.format=ssh and user.signingkey).' }
+    if ([string]::IsNullOrWhiteSpace($sourceBranch)) { throw 'Release requires an attached Git branch.' }
+    if ([string]::IsNullOrWhiteSpace($ArtifactsDirectory)) {
+        $ArtifactsDirectory = Join-Path (Split-Path -Parent $repo) "qbits-release-candidates\$tag-release"
+    }
+    $ArtifactsDirectory = [IO.Path]::GetFullPath($ArtifactsDirectory)
+    if ($ArtifactsDirectory -eq $repo -or $ArtifactsDirectory.StartsWith($repo + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'ArtifactsDirectory must be outside the source repository.'
+    }
+    $resumePath = Join-Path $ArtifactsDirectory 'candidate-manifest.json'
+    if (Test-Path -LiteralPath $resumePath) {
+        $retained = Get-Content -LiteralPath $resumePath -Raw | ConvertFrom-Json
+        if (-not $retained.publication.enabled -or $retained.version -ne $Version -or $retained.source.branch -ne $sourceBranch) {
+            throw 'Retained candidate does not match this Release invocation.'
+        }
+        Complete-Release $retained $resumePath
+        return
+    }
+}
+Initialize-NpmAccess -Interactive ($Mode -eq 'Release')
 $registryConflicts = @()
 foreach ($name in @('qbits', 'create-qb')) {
     $lookup = Test-Native node.exe @($npmCli, 'view', "$name@$Version", 'version', '--json', "--registry=$registry", '--fetch-retries=0') $repo
@@ -279,27 +308,6 @@ $preflight = [ordered]@{
 
 Write-Host "Preflight: source=$sourceHead branch=$sourceBranch clean=$sourceClean tagAvailable=$tagAvailable npmAuthenticated=$($npmAuth.passed) npmAccess=$($npmAccess.passed) sshSigning=$sshSigningReady"
 
-if ($Mode -eq 'Release') {
-    if ($AllowDirtyPreparation -or -not $sourceClean) { throw 'Release requires a clean Git worktree. Commit approved source/script changes first.' }
-    if (-not $sshSigningReady) { throw 'Release requires SSH signing (gpg.format=ssh and user.signingkey).' }
-    if ([string]::IsNullOrWhiteSpace($sourceBranch)) { throw 'Release requires an attached Git branch.' }
-    if ([string]::IsNullOrWhiteSpace($ArtifactsDirectory)) {
-        $ArtifactsDirectory = Join-Path (Split-Path -Parent $repo) "qbits-release-candidates\$tag-release"
-    }
-    $ArtifactsDirectory = [IO.Path]::GetFullPath($ArtifactsDirectory)
-    if ($ArtifactsDirectory -eq $repo -or $ArtifactsDirectory.StartsWith($repo + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'ArtifactsDirectory must be outside the source repository.'
-    }
-    $resumePath = Join-Path $ArtifactsDirectory 'candidate-manifest.json'
-    if (Test-Path -LiteralPath $resumePath) {
-        $retained = Get-Content -LiteralPath $resumePath -Raw | ConvertFrom-Json
-        if (-not $retained.publication.enabled -or $retained.version -ne $Version -or $retained.source.branch -ne $sourceBranch) {
-            throw 'Retained candidate does not match this Release invocation.'
-        }
-        Complete-Release $retained $resumePath
-        return
-    }
-}
 if (-not $tagAvailable) { throw "Tag $tag already exists." }
 if ($registryConflicts.Count) { throw "Registry version conflict: $($registryConflicts -join ', ')." }
 $securityLabResult = [ordered]@{ status = 'SKIPPED'; reason = 'No external security lab supplied.' }
